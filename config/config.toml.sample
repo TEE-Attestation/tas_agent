@@ -2,7 +2,7 @@
 # Copy to /etc/tas_agent/config.toml and edit.
 # See docs/LUKS.md for full documentation.
 #
-# Required fields: server_uri, key_id, api_key
+# Required fields: server_uri, api_key, policy_id
 # Optional fields: cert_path (only for HTTPS), retry settings, mode flags
 
 # The URI of the TAS REST service

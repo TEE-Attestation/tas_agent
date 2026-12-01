@@ -16,7 +16,7 @@ Supported unlock methods:
 ```bash
 # 1. Install the packages (see per-distro sections below)
 # 2. Configure the TAS server
-sudo vi /etc/tas_agent/config.toml    # Set server_uri and key_id
+sudo vi /etc/tas_agent/config.toml    # Set server_uri and policy_id
 sudo chmod 0600 /etc/tas_agent/api-key && sudo vi /etc/tas_agent/api-key
 
 # 3. Bind a LUKS device (adds a TAS-managed key slot)
@@ -40,7 +40,7 @@ dnf install tas-agent-*.rpm tas-agent-dracut-*.rpm
 ### Configure
 
 ```bash
-vi /etc/tas_agent/config.toml      # Set server_uri, key_id
+vi /etc/tas_agent/config.toml      # Set server_uri, policy_id
 chmod 0600 /etc/tas_agent/api-key
 vi /etc/tas_agent/api-key           # Paste your TAS API key
 ```
@@ -142,7 +142,7 @@ apt-get install -f    # resolve dependencies
 ### Configure
 
 ```bash
-vi /etc/tas_agent/config.toml      # Set server_uri, key_id
+vi /etc/tas_agent/config.toml      # Set server_uri, policy_id
 chmod 0600 /etc/tas_agent/api-key
 vi /etc/tas_agent/api-key
 ```
@@ -219,8 +219,8 @@ echo -n 'my-secret-passphrase' | sudo tas-luks-bind -d /dev/sda2 -p -
 ```
 
 This adds a TAS-managed key to LUKS slot 1 and prints remaining setup
-steps. The passphrase (generated or user-supplied) must be uploaded to your TAS server
-using the `key_id` from your config.
+steps. The passphrase (generated or user-supplied) must be stored in the key manager
+behind your TAS server under the `key_id` of the policy selected by `policy_id` in your config.
 
 
 ### Manual Setup (without tas-luks-bind)
@@ -236,7 +236,7 @@ PASSPHRASE=$(head -c 32 /dev/urandom | base64)
 echo -n "$PASSPHRASE" | sudo cryptsetup luksAddKey /dev/sda2 --key-slot 1 -
 
 # 3. Upload the passphrase to your TAS server using its API or web UI,
-#    associated with the key_id in /etc/tas_agent/config.toml
+#    under the key_id of the policy selected by policy_id in /etc/tas_agent/config.toml
 
 # 4. Configure /etc/crypttab
 #    tasroot  UUID=<uuid>  none  luks,discard,_netdev,keyfile-timeout=30s

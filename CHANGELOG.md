@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `config/config.toml.sample` (installed as `/etc/tas_agent/config.toml`),
+  `docs/LUKS.md` and `tas-luks-bind` name `policy_id` as the agent's config
+  field; `key_id` belongs to the TAS policy, not the agent config.
+
 ## [1.0.0] - 2026-12-01
 
 First tagged release, made together with TAS 1.0.0. Everything below is what
