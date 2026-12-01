@@ -1,0 +1,41 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-01
+
+First tagged release, made together with TAS 1.0.0. Everything below is what
+this version ships; earlier 0.1.0 builds were only ever installed from `main`.
+
+### Added
+- CPU attestation through the Linux `configfs-tsm` interface for AMD SEV-SNP
+  and Intel TDX guests, with the agent's ephemeral RSA public key bound into
+  the report data (`--no-key-binding` for legacy servers).
+- Secret retrieval from TAS against a named policy (`--policy-id`), with the
+  secret unwrapped locally (AES-GCM, and AES Key Wrap for Thales CTM-backed
+  servers); HTTP retries with exponential backoff and full jitter, including
+  for TAS rate-limit responses.
+- LUKS auto-unlock at boot: systemd ask-password watcher (`--askpass`, dracut
+  and systemd initrds) and initramfs-tools passfifo watcher (`--passfifo`),
+  with the `tas-luks-bind` helper and dracut/initramfs integration shipped in
+  the packages.
+- Certificate issuance (`certify` subcommand): CSR generation with custom CN
+  and SANs, submitted with the attestation report, including domain-policy
+  requests.
+- Optional NVIDIA GPU attestation (`gpu-nvidia` build feature): per-GPU
+  evidence collected through the NVIDIA Attestation SDK, sent as component
+  evidence and bound into the CPU report data; `--no-gpu` to disable.
+- Configuration through `/etc/tas_agent/config.toml` with command-line
+  overrides for every setting; API key read from a file; TLS root
+  certificates from a PEM bundle.
+- Packaging: `.deb` and `.rpm` builds (`build.sh --deb|--rpm|--tarball`) with
+  the initrd and systemd integration artefacts; GitHub Actions for
+  pre-commit, build and tests.
+
+### Changed
+- The nonce is sent to TAS without surrounding quotes (TAS 1.0.0 accepts both
+  forms).

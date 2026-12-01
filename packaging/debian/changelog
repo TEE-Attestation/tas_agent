@@ -1,3 +1,13 @@
+tas-agent (1.0.0-1) unstable; urgency=medium
+
+  * First tagged release; see CHANGELOG.md.
+  * AMD SEV-SNP and Intel TDX attestation via configfs-tsm, optional NVIDIA
+    GPU attestation, public-key binding of the report data.
+  * Secret retrieval, LUKS auto-unlock (systemd askpass and initramfs-tools
+    passfifo) and the certify flow with domain requests.
+
+ -- TAS <tas@tee-attestation.dev>  Mon, 01 Dec 2026 00:00:00 +0000
+
 tas-agent (0.1.0-1) unstable; urgency=medium
 
   * Initial release with systemd askpass integration.
