@@ -127,8 +127,9 @@ jobs:
 
     - name: Verify .rpm outputs
       run: |
-        find rpmbuild/RPMS -name '*.rpm' | tee /dev/stderr | grep -q 'tas-agent-0'
-        find rpmbuild/RPMS -name '*.rpm' | grep -q 'tas-agent-dracut'
+        find rpmbuild/RPMS -name '*.rpm' -print
+        find rpmbuild/RPMS -type f -name 'tas-agent-[0-9]*.rpm' -print -quit | grep -q .
+        find rpmbuild/RPMS -type f -name 'tas-agent-dracut-[0-9]*.rpm' -print -quit | grep -q .
 
   # ---------------------------------------------------------------------------
   # GPU feature: build the external NVIDIA Attestation SDK (libnvat) from source,

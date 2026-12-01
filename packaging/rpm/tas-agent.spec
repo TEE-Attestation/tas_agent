@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 #
 Name:           tas-agent
-Version:        0.1.0
+Version:        1.0.0
 Release:        1%{?dist}
 Summary:        TEE Attestation Service Agent for LUKS unlock
 
@@ -113,6 +113,11 @@ fi
 
 # ---------------------------------------------------------------------------
 %changelog
+* Mon Dec 01 2026 TAS <https://github.com/TEE-Attestation/tas_agent> - 1.0.0-1
+- First tagged release; see CHANGELOG.md
+- AMD SEV-SNP and Intel TDX attestation via configfs-tsm, optional NVIDIA GPU attestation
+- Public-key binding of the report data; secret retrieval; LUKS auto-unlock; certify flow
+
 * Thu Apr 09 2026 TAS <https://github.com/hpe/tas_agent> - 0.1.0-1
 - Add tas-luks-bind helper script
 - Dracut module subpackage for initrd integration
