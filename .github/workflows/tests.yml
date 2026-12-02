@@ -4,12 +4,19 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ["v*"]
 
 env:
   CARGO_TERM_COLOR: always
   RUSTDOCFLAGS: "-D warnings"
 
 jobs:
+  versions:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Check Cargo, deb, rpm and changelog versions agree
+      run: bash scripts/check_versions.sh
   # ---------------------------------------------------------------------------
   # Feature matrix: Cargo features are additive, 
   # so we test the default build and a build with all features enabled.

@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `RELEASING.md` (release checklist) and `scripts/check_versions.sh`, which CI
+  runs to keep `Cargo.toml`, `Cargo.lock`, the Debian changelog, the RPM spec
+  and this changelog in agreement.
+
 ### Changed
 
 - `config/config.toml.sample` (installed as `/etc/tas_agent/config.toml`),

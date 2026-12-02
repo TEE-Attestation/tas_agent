@@ -260,4 +260,4 @@ cd testing && python3 launch_tdx.py --console --image tas-agent-test-ubuntu-drac
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md). Releases are cut by maintainers as described in [RELEASING.md](RELEASING.md).
