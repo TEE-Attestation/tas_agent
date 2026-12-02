@@ -166,7 +166,7 @@ FINAL_DIR="$DESTDIR/tas_agent"
 # Build the executable (with askpass and passfifo features enabled)
 $CARGO_CMD clean 2>/dev/null || true
 
-$CARGO_CMD build --release --features askpass,passfifo
+$CARGO_CMD build --release --locked --features askpass,passfifo
 if [ $? -ne 0 ]; then
     echo "Build failed. Please check the output for errors."
     exit 1

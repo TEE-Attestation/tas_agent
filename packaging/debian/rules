@@ -3,7 +3,7 @@
 	dh $@
 
 override_dh_auto_build:
-	cargo build --release --features askpass,passfifo
+	cargo build --release --locked --features askpass,passfifo
 
 override_dh_auto_install:
 	# --- tas-agent (core) ---
@@ -26,7 +26,7 @@ override_dh_auto_install:
 
 override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
-	cargo test --features askpass,passfifo
+	cargo test --locked --features askpass,passfifo
 endif
 
 override_dh_auto_clean:
