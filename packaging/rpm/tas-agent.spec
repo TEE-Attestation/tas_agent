@@ -39,10 +39,10 @@ for automatic LUKS unlock during early boot.
 %autosetup
 
 %build
-cargo build --release --features askpass
+cargo build --release --locked --features askpass
 
 %check
-cargo test --features askpass
+cargo test --locked --features askpass
 
 %install
 # --- tas-agent (core) ---

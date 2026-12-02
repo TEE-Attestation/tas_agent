@@ -23,6 +23,10 @@ so in its changelog entry; TAS records what it was verified with in its
 
 ## Release PR: `chore(release): X.Y.Z`
 
+Dependency updates are deliberate: `Cargo.lock` is tracked and the packages
+build with `--locked`, so refresh it with `cargo update` in its own PR (review
+the diff, run the tests) before the release PR rather than inside it.
+
 1. `Cargo.toml` (`version`), then `cargo check` so `Cargo.lock` follows;
    commit both.
 2. `packaging/debian/changelog`: new top entry `tas-agent (X.Y.Z-1)`, e.g.

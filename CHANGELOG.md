@@ -14,6 +14,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Package builds (`debian/rules`, the RPM spec, `build.sh`) and CI build with
+  `cargo --locked`, so a stale `Cargo.lock` fails the build instead of being
+  rewritten and the shipped binary matches the committed lock file.
 - `config/config.toml.sample` (installed as `/etc/tas_agent/config.toml`),
   `docs/LUKS.md` and `tas-luks-bind` name `policy_id` as the agent's config
   field; `key_id` belongs to the TAS policy, not the agent config.

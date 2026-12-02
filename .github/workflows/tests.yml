@@ -37,7 +37,7 @@ jobs:
     - uses: Swatinem/rust-cache@v2
 
     - name: Cargo test
-      run: cargo test --all-targets ${{ matrix.features && format('--features {0}', matrix.features) }}
+      run: cargo test --locked --all-targets ${{ matrix.features && format('--features {0}', matrix.features) }}
 
   # ---------------------------------------------------------------------------
   # Static checks, release build, docs, and distribution build.
@@ -65,10 +65,10 @@ jobs:
       run: cargo clippy --all-targets --features certify,askpass,passfifo -- -D warnings
 
     - name: Build release
-      run: cargo build --release --features certify,askpass,passfifo
+      run: cargo build --release --locked --features certify,askpass,passfifo
 
     - name: Run tests (release)
-      run: cargo test --release --all-targets --features certify,askpass,passfifo
+      run: cargo test --release --locked --all-targets --features certify,askpass,passfifo
 
     - name: Build docs
       run: cargo doc --no-deps --features certify,askpass,passfifo
@@ -216,4 +216,4 @@ jobs:
     - name: Cargo test (gpu-nvidia)
       env:
         NVAT_USE_SYSTEM_LIB: "1"
-      run: cargo test --all-targets --features gpu-nvidia,certify,askpass,passfifo
+      run: cargo test --locked --all-targets --features gpu-nvidia,certify,askpass,passfifo
