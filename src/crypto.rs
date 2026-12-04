@@ -7,8 +7,8 @@
 
 use base64::Engine;
 use rsa::{
-    pkcs1::EncodeRsaPrivateKey, pkcs1::EncodeRsaPublicKey, sha2::Sha256, Oaep, RsaPrivateKey,
-    RsaPublicKey,
+    pkcs1::EncodeRsaPrivateKey, pkcs1::EncodeRsaPublicKey, sha2::Sha256, Oaep, PrivateKey,
+    PublicKey,
 };
 
 use aes_gcm::{
@@ -35,8 +35,8 @@ use std::error::Error;
 /// this public key. The agent then unwraps with the private key and decrypts
 /// the AES-256-GCM payload.
 pub struct RsaKey {
-    public_key: RsaPublicKey,
-    private_key: RsaPrivateKey,
+    public_key: PublicKey,
+    private_key: PrivateKey,
 }
 // Custom Display trait for RsaKey
 impl std::fmt::Display for RsaKey {
@@ -57,17 +57,17 @@ impl RsaKey {
     /// Encrypt a message using the public key
     #[allow(dead_code)]
     fn encrypt(&self, message: &[u8]) -> Result<Vec<u8>, Box<dyn Error>> {
-        let padding = Oaep::new::<Sha256>();
-        let encrypted_message =
-            self.public_key
-                .encrypt(&mut rand::thread_rng(), padding, message)?;
+        let padding = Oaep::<Sha256>::new();
+        let encrypted_message = self
+            .public_key
+            .encrypt(&mut rand::rng(), padding, message)?;
         Ok(encrypted_message)
     }
 
     /// Decrypts a message using the private key
     #[allow(dead_code)]
     pub fn decrypt(&self, encrypted_message: &[u8]) -> Result<Vec<u8>, Box<dyn Error>> {
-        let padding = Oaep::new::<Sha256>();
+        let padding = Oaep::<Sha256>::new();
         let decrypted_message = self.private_key.decrypt(padding, encrypted_message)?;
         Ok(decrypted_message)
     }
@@ -95,16 +95,16 @@ impl RsaKey {
     }
 }
 
-fn generate_key_pair(key_bits: usize) -> Result<(RsaPublicKey, RsaPrivateKey), Box<dyn Error>> {
-    let mut rng = rand::thread_rng();
+fn generate_key_pair(key_bits: usize) -> Result<(PublicKey, PrivateKey), Box<dyn Error>> {
+    let mut rng = rand::rng();
     // Return error is key bits is not 2048 or 3072 or 4096
     if key_bits != 2048 && key_bits != 3072 && key_bits != 4096 {
         return Err("Key bits must be 2048, 3072 or 4096".into());
     }
 
     let bits = key_bits;
-    let private_key = RsaPrivateKey::new(&mut rng, bits)?;
-    let public_key = RsaPublicKey::from(&private_key);
+    let private_key = PrivateKey::new(&mut rng, bits)?;
+    let public_key = PublicKey::from(&private_key);
     Ok((public_key, private_key))
 }
 
@@ -568,9 +568,9 @@ mod tests {
     fn fixture_wrapping_key() -> RsaKey {
         use rsa::pkcs8::DecodePrivateKey;
         let pem = std::str::from_utf8(fixture!("rsa/wrap2048.pem")).unwrap();
-        let private_key = RsaPrivateKey::from_pkcs8_pem(pem).unwrap();
+        let private_key = PrivateKey::from_pkcs8_pem(pem).unwrap();
         RsaKey {
-            public_key: RsaPublicKey::from(&private_key),
+            public_key: PublicKey::from(&private_key),
             private_key,
         }
     }

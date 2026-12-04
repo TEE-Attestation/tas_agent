@@ -5,14 +5,14 @@
 //
 // Feature-gated key generation support for the TAS certificate flow.
 
-use rand::rngs::OsRng;
+use rand::rngs::SysRng;
 #[cfg(test)]
 use rsa::pkcs8::EncodePublicKey;
 use rsa::{
     pkcs1::EncodeRsaPublicKey,
     pkcs1v15::SigningKey,
     pkcs8::{DecodePrivateKey, EncodePrivateKey, LineEnding},
-    RsaPrivateKey, RsaPublicKey,
+    PrivateKey, PublicKey,
 };
 use sha2::Sha256;
 use std::error::Error;
@@ -29,17 +29,17 @@ pub enum KeyAlgorithm {
 
 #[derive(Clone)]
 pub struct AgentKey {
-    public_key: RsaPublicKey,
-    private_key: RsaPrivateKey,
+    public_key: PublicKey,
+    private_key: PrivateKey,
 }
 
 impl AgentKey {
     pub fn generate(algorithm: KeyAlgorithm) -> Result<Self, Box<dyn Error>> {
         match algorithm {
             KeyAlgorithm::Rsa4096 => {
-                let mut rng = OsRng;
-                let private_key = RsaPrivateKey::new(&mut rng, RSA_4096_BITS)?;
-                let public_key = RsaPublicKey::from(&private_key);
+                let mut rng = SysRng;
+                let private_key = PrivateKey::new(&mut rng, RSA_4096_BITS)?;
+                let public_key = PublicKey::from(&private_key);
                 Ok(Self {
                     public_key,
                     private_key,
@@ -50,9 +50,9 @@ impl AgentKey {
     }
 
     pub fn from_pkcs8_pem(pem: &str) -> Result<Self, Box<dyn Error>> {
-        let private_key = RsaPrivateKey::from_pkcs8_pem(pem)
+        let private_key = PrivateKey::from_pkcs8_pem(pem)
             .map_err(|e| format!("Failed to parse PKCS#8 private key PEM: {}", e))?;
-        let public_key = RsaPublicKey::from(&private_key);
+        let public_key = PublicKey::from(&private_key);
         Ok(Self {
             public_key,
             private_key,
@@ -89,7 +89,7 @@ impl AgentKey {
     }
 
     #[cfg(test)]
-    fn public_key(&self) -> &RsaPublicKey {
+    fn public_key(&self) -> &PublicKey {
         &self.public_key
     }
 }
@@ -103,7 +103,7 @@ mod tests {
     #[test]
     fn generates_rsa_4096_key() {
         let key = AgentKey::generate(KeyAlgorithm::Rsa4096).unwrap();
-        assert_eq!(key.public_key().n().bits(), RSA_4096_BITS);
+        assert_eq!(key.public_key().n().bit_width() as usize, RSA_4096_BITS);
     }
 
     #[test]
@@ -120,7 +120,7 @@ mod tests {
         let spki_der = key.public_key_to_spki_der().unwrap();
         assert!(!spki_der.is_empty());
         assert_eq!(spki_der[0], 0x30);
-        RsaPublicKey::from_public_key_der(&spki_der).unwrap();
+        PublicKey::from_public_key_der(&spki_der).unwrap();
         let pkcs1_der = key.public_key_to_der().unwrap();
         assert_ne!(spki_der, pkcs1_der);
     }

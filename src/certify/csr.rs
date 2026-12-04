@@ -12,14 +12,14 @@ use std::error::Error;
 use std::net::IpAddr;
 use std::str::FromStr;
 use uuid::Uuid;
-use x509_cert::builder::{Builder, RequestBuilder};
+use x509_cert::builder::Builder;
 use x509_cert::der::asn1::{Ia5String, OctetString};
 use x509_cert::der::pem::LineEnding;
 use x509_cert::der::{Encode, EncodePem};
 use x509_cert::ext::pkix::name::GeneralName;
 use x509_cert::ext::pkix::SubjectAltName;
 use x509_cert::name::Name;
-use x509_cert::request::{CertReq, CertReqInfo};
+use x509_cert::request::{CertReq, CertReqInfo, RequestBuilder};
 use x509_cert::spki::{
     DynSignatureAlgorithmIdentifier, SignatureBitStringEncoding, SubjectPublicKeyInfoOwned,
 };
@@ -277,7 +277,7 @@ pub fn build_plain_csr(
 
     if sans.is_empty() {
         let verifying_key = signing_key.verifying_key();
-        let public_key = SubjectPublicKeyInfoOwned::from_key(verifying_key)?;
+        let public_key = SubjectPublicKeyInfoOwned::from_key(&verifying_key)?;
         let info = CertReqInfo {
             version: Default::default(),
             subject,
@@ -285,7 +285,8 @@ pub fn build_plain_csr(
             attributes: Default::default(),
         };
         let info_der = info.to_der()?;
-        let signature: Signature = signing_key.sign(&info_der);
+        // RSA blinding uses fallible system randomness; return errors rather than panic.
+        let signature: Signature = signing_key.try_sign(&info_der)?;
         let csr = CertReq {
             info,
             algorithm: signing_key.signature_algorithm_identifier()?,
@@ -295,9 +296,9 @@ pub fn build_plain_csr(
     }
 
     let general_names = to_general_names(sans)?;
-    let mut builder = RequestBuilder::new(subject, &signing_key)?;
+    let mut builder = RequestBuilder::new(subject)?;
     builder.add_extension(&SubjectAltName(general_names))?;
-    let csr = builder.build::<Signature>()?;
+    let csr = builder.build::<_, Signature>(&signing_key)?;
     Ok(csr.to_pem(LineEnding::LF)?)
 }
 

@@ -104,6 +104,8 @@ If using TLS, ensure that `server_uri` specifies `https`.
 
 ## Build Instructions
 
+The RSA dependencies require Rust 1.87 or newer, including for package builds.
+
 ### Default (CPU-only attestation)
 
 The default build includes CPU TEE attestation (AMD SEV-SNP / Intel TDX) with
