@@ -18,6 +18,19 @@ use pretty_hex::PrettyHex;
 use std::fs::read_to_string;
 use std::path::PathBuf;
 
+/// Embeds a test vector from `tests/fixtures/` at compile time, so tests
+/// do not depend on the working directory.
+#[cfg(test)]
+macro_rules! fixture {
+    ($path:literal) => {
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/",
+            $path
+        ))
+    };
+}
+
 #[cfg(feature = "askpass")]
 mod askpass;
 mod crypto;

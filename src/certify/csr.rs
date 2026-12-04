@@ -504,4 +504,31 @@ mod tests {
         assert!(contains_subslice(&der, b"a.example.com"));
         assert!(contains_subslice(&der, b"b.example.com"));
     }
+
+    // OpenSSL builds byte-identical requests from the same key and subject
+    // (see tests/fixtures/rsa/generate.sh). These tests enforce the
+    // byte-for-byte output that the `build_plain_csr` docs promise.
+    fn fixture_agent_key() -> AgentKey {
+        let pem = std::str::from_utf8(fixture!("rsa/certify4096.pem")).unwrap();
+        AgentKey::from_pkcs8_pem(pem).unwrap()
+    }
+
+    #[test]
+    fn plain_csr_matches_openssl_bytes() {
+        let pem = build_plain_csr(&fixture_agent_key(), "tee.golden.example.com", &[]).unwrap();
+        assert_eq!(pem.as_bytes(), fixture!("rsa/csr_no_sans.pem"));
+    }
+
+    #[test]
+    fn csr_with_sans_matches_openssl_bytes() {
+        let sans = [
+            SanEntry::Dns("web.example.com".to_string()),
+            SanEntry::Ip("10.0.0.1".parse().unwrap()),
+            SanEntry::Ip("2001:db8::1".parse().unwrap()),
+            SanEntry::Uri("spiffe://td/x".to_string()),
+            SanEntry::Email("a@example.com".to_string()),
+        ];
+        let pem = build_plain_csr(&fixture_agent_key(), "tee.golden.example.com", &sans).unwrap();
+        assert_eq!(pem.as_bytes(), fixture!("rsa/csr_sans.pem"));
+    }
 }

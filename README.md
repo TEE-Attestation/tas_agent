@@ -237,6 +237,12 @@ because they better match the supported deployment flow.
 cargo test --features askpass,passfifo
 ```
 
+RSA compatibility tests compare behavior with OpenSSL-generated vectors in
+`tests/fixtures/rsa/`, covering key encodings, OAEP-SHA256 decryption,
+report-data binding, signatures, and CSR output. The key and CSR vectors
+require `certify`; run `cargo test --features askpass,passfifo,certify` to
+include them. These tests check interoperability. 
+
 ### Integration Tests
 
 Integration tests live in a separate repository: [TEE-Attestation/tas_agent_tests](https://github.com/TEE-Attestation/tas_agent_tests).

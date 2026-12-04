@@ -147,4 +147,38 @@ mod tests {
             .to_string()
             .contains("not implemented"));
     }
+
+    // The agent wrote this key while it used rsa 0.9. Renewal loads such
+    // files from disk, so later releases must read and re-encode them
+    // unchanged. OpenSSL produced the other expected values from the same
+    // key (see tests/fixtures/rsa/generate.sh).
+    const FIXTURE_KEY_PEM: &[u8] = fixture!("rsa/certify4096.pem");
+
+    fn fixture_key() -> AgentKey {
+        AgentKey::from_pkcs8_pem(std::str::from_utf8(FIXTURE_KEY_PEM).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn existing_pkcs8_key_reencodes_unchanged() {
+        let pem = fixture_key().private_key_to_pkcs8_pem().unwrap();
+        assert_eq!(pem.as_bytes(), FIXTURE_KEY_PEM);
+    }
+
+    #[test]
+    fn pkcs1_public_key_der_matches_openssl() {
+        let der = fixture_key().public_key_to_der().unwrap();
+        assert_eq!(der, fixture!("rsa/certify4096.pkcs1pub.der"));
+    }
+
+    #[test]
+    fn pkcs1v15_sha256_signature_matches_openssl() {
+        use rsa::pkcs1v15::Signature;
+        use rsa::signature::{SignatureEncoding, Signer};
+
+        // PKCS#1 v1.5 signing is deterministic, so the bytes must match.
+        let signature: Signature = fixture_key()
+            .rsa_4096_signing_key()
+            .sign(b"tas-agent golden message");
+        assert_eq!(signature.to_vec(), fixture!("rsa/msg.pkcs1v15_sha256.sig"));
+    }
 }

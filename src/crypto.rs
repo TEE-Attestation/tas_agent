@@ -557,4 +557,53 @@ mod tests {
         let wrapped = wrap_secret_with_aes_key_wrap(&key1, b"sensitive_data").unwrap();
         assert!(unwrap_secret_with_aes_key_wrap(&key2, &wrapped).is_err());
     }
+
+    // Known-answer tests: OpenSSL produced the expected values from a fixed
+    // key (see tests/fixtures/rsa/generate.sh). They pin the key encoding,
+    // padding, and hash that TAS depends on, so a dependency upgrade that
+    // changes any of them fails here.
+
+    const FIXTURE_AES_KEY: &[u8] = b"0123456789abcdef0123456789abcdef";
+
+    fn fixture_wrapping_key() -> RsaKey {
+        use rsa::pkcs8::DecodePrivateKey;
+        let pem = std::str::from_utf8(fixture!("rsa/wrap2048.pem")).unwrap();
+        let private_key = RsaPrivateKey::from_pkcs8_pem(pem).unwrap();
+        RsaKey {
+            public_key: RsaPublicKey::from(&private_key),
+            private_key,
+        }
+    }
+
+    #[test]
+    fn wrapping_key_pkcs1_der_matches_openssl() {
+        let der = fixture_wrapping_key().public_key_to_der().unwrap();
+        assert_eq!(der, fixture!("rsa/wrap2048.pkcs1pub.der"));
+    }
+
+    #[test]
+    fn unwrap_key_decrypts_openssl_oaep_sha256() {
+        let ciphertext = fixture!("rsa/aes_key.oaep_sha256.bin");
+        let aes_key = fixture_wrapping_key().unwrap_key(ciphertext).unwrap();
+        assert_eq!(aes_key, FIXTURE_AES_KEY);
+    }
+
+    #[test]
+    fn unwrap_key_rejects_modified_ciphertext() {
+        let key = fixture_wrapping_key();
+        let ciphertext = fixture!("rsa/aes_key.oaep_sha256.bin");
+        let mut flipped = ciphertext.to_vec();
+        flipped[10] ^= 0x01;
+        assert!(key.unwrap_key(&flipped).is_err());
+        assert!(key.unwrap_key(&ciphertext[..ciphertext.len() - 1]).is_err());
+        assert!(key.unwrap_key(&[]).is_err());
+    }
+
+    #[test]
+    fn report_data_binding_matches_openssl_sha512() {
+        let nonce = b"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let der = fixture_wrapping_key().public_key_to_der().unwrap();
+        let binding = compute_report_data_binding(nonce, &der);
+        assert_eq!(binding, fixture!("rsa/report_data.sha512.bin"));
+    }
 }
