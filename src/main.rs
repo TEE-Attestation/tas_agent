@@ -61,9 +61,19 @@ use zeroize::Zeroize;
 
 struct SimpleLogger;
 
+// Format a timestamp as chrono's `DateTime<Utc>::to_rfc3339()` did, so that the log output
+// stays the same after the move to jiff. jiff differs from chrono in two ways:
+//
+// - Fraction: chrono prints 0, 3, 6 or 9 digits. jiff drops zeros at the end (".5", not ".500").
+// - Year: chrono pads the year to 4 digits after the sign ("-0024"). jiff pads with the sign
+//   included ("-024").
+//
+// This function formats each field itself to keep the chrono output.
 fn format_log_timestamp(timestamp: jiff::Timestamp) -> String {
     let utc = timestamp.to_zoned(jiff::tz::TimeZone::UTC);
+    // The civil time of day is always 0..=999_999_999, even before 1970. The cast cannot wrap.
     let nanoseconds = utc.subsec_nanosecond() as u32;
+    // Use 3 digits for whole milliseconds, 6 for whole microseconds and 9 for all other values.
     let fraction = if nanoseconds == 0 {
         String::new()
     } else if nanoseconds.is_multiple_of(1_000_000) {
@@ -73,8 +83,18 @@ fn format_log_timestamp(timestamp: jiff::Timestamp) -> String {
     } else {
         format!(".{:09}", nanoseconds)
     };
+    let year = utc.year();
+    let sign = if year < 0 { "-" } else { "" };
 
-    format!("{}{}+00:00", utc.strftime("%Y-%m-%dT%H:%M:%S"), fraction)
+    format!(
+        "{sign}{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{fraction}+00:00",
+        year.unsigned_abs(),
+        utc.month(),
+        utc.day(),
+        utc.hour(),
+        utc.minute(),
+        utc.second()
+    )
 }
 
 impl log::Log for SimpleLogger {
@@ -529,10 +549,12 @@ async fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{Duration, UNIX_EPOCH};
 
-    fn format_at(secs: u64, nanos: u32) -> String {
-        let timestamp = jiff::Timestamp::try_from(UNIX_EPOCH + Duration::new(secs, nanos))
+    // Take whole seconds since the Unix epoch (negative before 1970) and a non-negative
+    // nanosecond offset. This lets tests reach times before 1970 and negative years.
+    fn format_at(secs: i64, nanos: u32) -> String {
+        let total_nanos = i128::from(secs) * 1_000_000_000 + i128::from(nanos);
+        let timestamp = jiff::Timestamp::from_nanosecond(total_nanos)
             .expect("test timestamp is within the supported range");
         format_log_timestamp(timestamp)
     }
@@ -573,5 +595,28 @@ mod tests {
             format_at(secs - 1, 999_999_999),
             "2026-12-30T23:59:59.999999999+00:00"
         );
+    }
+
+    #[test]
+    fn test_log_timestamp_before_epoch() {
+        // The fraction counts forward from the whole second, so this is one nanosecond
+        // before the epoch
+        assert_eq!(
+            format_at(-1, 999_999_999),
+            "1969-12-31T23:59:59.999999999+00:00"
+        );
+    }
+
+    #[test]
+    fn test_log_timestamp_negative_years() {
+        // chrono writes the sign first and pads the year magnitude to 4 digits
+        assert_eq!(format_at(-62_167_219_200, 0), "0000-01-01T00:00:00+00:00");
+        assert_eq!(format_at(-62_167_219_201, 0), "-0001-12-31T23:59:59+00:00");
+        assert_eq!(format_at(-62_919_458_704, 0), "-0024-02-29T12:34:56+00:00");
+        assert_eq!(
+            format_at(-93_661_056_001, 500_000_000),
+            "-0999-12-31T23:59:59.500+00:00"
+        );
+        assert_eq!(format_at(-93_724_128_000, 0), "-1000-01-01T00:00:00+00:00");
     }
 }
