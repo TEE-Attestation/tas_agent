@@ -12,12 +12,10 @@
 // The application is designed to be run as a standalone executable.
 //
 
-use chrono::{DateTime, Utc};
 use log::{debug, Level, LevelFilter, Metadata, Record};
 use pretty_hex::PrettyHex;
 use std::fs::read_to_string;
 use std::path::PathBuf;
-use std::time::SystemTime;
 
 /// Embeds a test vector from `tests/fixtures/` at compile time, so tests
 /// do not depend on the working directory.
@@ -63,8 +61,20 @@ use zeroize::Zeroize;
 
 struct SimpleLogger;
 
-fn format_log_timestamp(timestamp: SystemTime) -> String {
-    DateTime::<Utc>::from(timestamp).to_rfc3339()
+fn format_log_timestamp(timestamp: jiff::Timestamp) -> String {
+    let utc = timestamp.to_zoned(jiff::tz::TimeZone::UTC);
+    let nanoseconds = utc.subsec_nanosecond() as u32;
+    let fraction = if nanoseconds == 0 {
+        String::new()
+    } else if nanoseconds.is_multiple_of(1_000_000) {
+        format!(".{:03}", nanoseconds / 1_000_000)
+    } else if nanoseconds.is_multiple_of(1_000) {
+        format!(".{:06}", nanoseconds / 1_000)
+    } else {
+        format!(".{:09}", nanoseconds)
+    };
+
+    format!("{}{}+00:00", utc.strftime("%Y-%m-%dT%H:%M:%S"), fraction)
 }
 
 impl log::Log for SimpleLogger {
@@ -74,7 +84,7 @@ impl log::Log for SimpleLogger {
 
     fn log(&self, record: &Record) {
         if self.enabled(record.metadata()) {
-            let now = format_log_timestamp(SystemTime::now());
+            let now = format_log_timestamp(jiff::Timestamp::now());
             eprintln!("{} {} - {}", now, record.level(), record.args());
         }
     }
@@ -519,13 +529,14 @@ async fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::{DateTime, Utc};
+    use rand::{rngs::StdRng, RngExt, SeedableRng};
     use std::time::{Duration, UNIX_EPOCH};
 
-    // The expected strings come from chrono's `to_rfc3339()`. They pin the log format: a
-    // `+00:00` offset and a fraction of 0, 3, 6 or 9 digits. If a different crate replaces
-    // chrono, these tests show any change to the format.
     fn format_at(secs: u64, nanos: u32) -> String {
-        format_log_timestamp(UNIX_EPOCH + Duration::new(secs, nanos))
+        let timestamp = jiff::Timestamp::try_from(UNIX_EPOCH + Duration::new(secs, nanos))
+            .expect("test timestamp is within the supported range");
+        format_log_timestamp(timestamp)
     }
 
     #[test]
@@ -564,5 +575,29 @@ mod tests {
             format_at(secs - 1, 999_999_999),
             "2026-12-30T23:59:59.999999999+00:00"
         );
+    }
+
+    #[test]
+    fn test_log_timestamp_matches_chrono() {
+        let mut rng = StdRng::from_seed([0x42; 32]);
+
+        for i in 0..10_000 {
+            let secs = rng.random_range(0..253_402_207_200u64);
+            let nanos = match i % 4 {
+                0 => 0,
+                1 => rng.random_range(0..1_000) * 1_000_000,
+                2 => rng.random_range(0..1_000_000) * 1_000,
+                _ => rng.random_range(0..1_000_000_000),
+            };
+            let system_time = UNIX_EPOCH + Duration::new(secs, nanos);
+            let timestamp = jiff::Timestamp::try_from(system_time)
+                .expect("sampled timestamp is within the supported range");
+
+            assert_eq!(
+                format_log_timestamp(timestamp),
+                DateTime::<Utc>::from(system_time).to_rfc3339(),
+                "mismatch for timestamp {secs}s + {nanos}ns"
+            );
+        }
     }
 }
