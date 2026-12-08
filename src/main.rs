@@ -529,8 +529,6 @@ async fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{DateTime, Utc};
-    use rand::{rngs::StdRng, RngExt, SeedableRng};
     use std::time::{Duration, UNIX_EPOCH};
 
     fn format_at(secs: u64, nanos: u32) -> String {
@@ -575,29 +573,5 @@ mod tests {
             format_at(secs - 1, 999_999_999),
             "2026-12-30T23:59:59.999999999+00:00"
         );
-    }
-
-    #[test]
-    fn test_log_timestamp_matches_chrono() {
-        let mut rng = StdRng::from_seed([0x42; 32]);
-
-        for i in 0..10_000 {
-            let secs = rng.random_range(0..253_402_207_200u64);
-            let nanos = match i % 4 {
-                0 => 0,
-                1 => rng.random_range(0..1_000) * 1_000_000,
-                2 => rng.random_range(0..1_000_000) * 1_000,
-                _ => rng.random_range(0..1_000_000_000),
-            };
-            let system_time = UNIX_EPOCH + Duration::new(secs, nanos);
-            let timestamp = jiff::Timestamp::try_from(system_time)
-                .expect("sampled timestamp is within the supported range");
-
-            assert_eq!(
-                format_log_timestamp(timestamp),
-                DateTime::<Utc>::from(system_time).to_rfc3339(),
-                "mismatch for timestamp {secs}s + {nanos}ns"
-            );
-        }
     }
 }

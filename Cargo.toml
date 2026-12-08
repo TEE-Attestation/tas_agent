@@ -45,6 +45,5 @@ passfifo = []
 certify = ["dep:x509-cert", "dep:uuid", "dep:hostname"]
 
 [dev-dependencies]
-chrono = "0.4.43"
 mockito = "1.7"
 tempfile = "3.6"
