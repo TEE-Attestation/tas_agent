@@ -515,3 +515,54 @@ async fn main() {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    // The expected strings come from chrono's `to_rfc3339()`. They pin the log format: a
+    // `+00:00` offset and a fraction of 0, 3, 6 or 9 digits. If a different crate replaces
+    // chrono, these tests show any change to the format.
+    fn format_at(secs: u64, nanos: u32) -> String {
+        format_log_timestamp(UNIX_EPOCH + Duration::new(secs, nanos))
+    }
+
+    #[test]
+    fn test_log_timestamp_epoch() {
+        assert_eq!(format_at(0, 0), "1970-01-01T00:00:00+00:00");
+    }
+
+    #[test]
+    fn test_log_timestamp_leap_and_century_dates() {
+        // 2000 is a leap year (divisible by 400)
+        assert_eq!(format_at(951_782_400, 0), "2000-02-29T00:00:00+00:00");
+        // 2100 is not a leap year (divisible by 100 but not 400)
+        assert_eq!(format_at(4_107_542_400, 0), "2100-03-01T00:00:00+00:00");
+    }
+
+    #[test]
+    fn test_log_timestamp_fraction_digits() {
+        let secs = 1_798_675_200; // 2026-12-31T00:00:00Z
+        assert_eq!(format_at(secs, 0), "2026-12-31T00:00:00+00:00");
+        // Whole milliseconds use 3 digits and keep any zeros at the end
+        assert_eq!(
+            format_at(secs, 500_000_000),
+            "2026-12-31T00:00:00.500+00:00"
+        );
+        // Whole microseconds keep 6 digits
+        assert_eq!(
+            format_at(secs, 123_456_000),
+            "2026-12-31T00:00:00.123456+00:00"
+        );
+        // Anything finer keeps all 9 digits
+        assert_eq!(
+            format_at(secs, 186_400_075),
+            "2026-12-31T00:00:00.186400075+00:00"
+        );
+        assert_eq!(
+            format_at(secs - 1, 999_999_999),
+            "2026-12-30T23:59:59.999999999+00:00"
+        );
+    }
+}
