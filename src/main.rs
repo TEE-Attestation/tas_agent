@@ -12,11 +12,12 @@
 // The application is designed to be run as a standalone executable.
 //
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use log::{debug, Level, LevelFilter, Metadata, Record};
 use pretty_hex::PrettyHex;
 use std::fs::read_to_string;
 use std::path::PathBuf;
+use std::time::SystemTime;
 
 /// Embeds a test vector from `tests/fixtures/` at compile time, so tests
 /// do not depend on the working directory.
@@ -62,6 +63,10 @@ use zeroize::Zeroize;
 
 struct SimpleLogger;
 
+fn format_log_timestamp(timestamp: SystemTime) -> String {
+    DateTime::<Utc>::from(timestamp).to_rfc3339()
+}
+
 impl log::Log for SimpleLogger {
     fn enabled(&self, metadata: &Metadata) -> bool {
         metadata.level() <= Level::Debug
@@ -69,7 +74,7 @@ impl log::Log for SimpleLogger {
 
     fn log(&self, record: &Record) {
         if self.enabled(record.metadata()) {
-            let now = Utc::now().to_rfc3339();
+            let now = format_log_timestamp(SystemTime::now());
             eprintln!("{} {} - {}", now, record.level(), record.args());
         }
     }
