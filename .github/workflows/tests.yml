@@ -40,6 +40,28 @@ jobs:
       run: cargo test --locked --all-targets ${{ matrix.features && format('--features {0}', matrix.features) }}
 
   # ---------------------------------------------------------------------------
+  # Minimum supported Rust: test with the `rust-version` from Cargo.toml.
+  # A change that needs a newer Rust then fails in CI, not on a build host.
+  # ---------------------------------------------------------------------------
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Read rust-version from Cargo.toml
+      id: msrv
+      run: |
+        version=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)
+        test -n "$version"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+    - uses: actions-rust-lang/setup-rust-toolchain@v1
+      with:
+        toolchain: ${{ steps.msrv.outputs.version }}
+    - uses: Swatinem/rust-cache@v2
+
+    - name: Cargo test (Rust ${{ steps.msrv.outputs.version }})
+      run: cargo test --locked --all-targets --features certify,askpass,passfifo
+
+  # ---------------------------------------------------------------------------
   # Static checks, release build, docs, and distribution build.
   # ---------------------------------------------------------------------------
   rust-checks:

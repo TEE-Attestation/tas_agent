@@ -127,7 +127,9 @@ the last message before the agent stops with an error, do not have a timestamp.
 
 ## Build Instructions
 
-The RSA dependencies require Rust 1.87 or newer, including for package builds.
+The agent needs Rust 1.88 or newer. Package builds need it too. The
+`rust-version` field in `Cargo.toml` sets this minimum, and CI tests it. The
+`rustc` and `cargo` packages in Ubuntu 26.04 are version 1.93.
 
 ### Default (CPU-only attestation)
 
