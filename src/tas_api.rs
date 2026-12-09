@@ -20,7 +20,8 @@ use std::time::Duration;
 /// Retry configuration for HTTP requests to the TAS server.
 ///
 /// Uses exponential backoff with full jitter via `reqwest_retry`.
-/// Retryable status codes: 408, 429, 500, 502, 503, 504.
+/// Retries HTTP 408, 429 and every 5xx status, and requests where the
+/// connection fails, times out or closes before the response.
 #[derive(Debug, Clone)]
 pub struct RetryConfig {
     pub max_retries: u32,
@@ -259,6 +260,15 @@ mod tests {
             max_retries,
             min_backoff_secs: 1,
             max_backoff_secs: 1,
+        }
+    }
+
+    /// Helper to create a RetryConfig without backoff, so retry tests run fast
+    fn fast_retry_config(max_retries: u32) -> RetryConfig {
+        RetryConfig {
+            max_retries,
+            min_backoff_secs: 0,
+            max_backoff_secs: 0,
         }
     }
 
@@ -735,6 +745,146 @@ MRYTnHVgon3F8Lk6ZsKGQ27CXYFMt9iIUAmkg6LmbJDqNR8NLqigo+Nfhq4rPUfP
 
         assert_eq!(result.unwrap(), "\"2.0.0\"");
         mock.assert_async().await;
+    }
+
+    // These tests pin which failures the agent retries and how many
+    // requests it sends, so that CI fails if a reqwest-retry update changes
+    // this. Each mock has an exact hit count. mockito gives each call to the
+    // first matching mock below its count, and then to the last matching
+    // mock. Thus an extra call makes the assert fail.
+
+    #[tokio::test]
+    async fn test_retry_on_408_and_every_5xx() {
+        // reqwest-retry retries every 5xx status, not only 500, 502, 503
+        // and 504. 429 and 503 have their own tests above.
+        for status in [408, 500, 501, 502, 504, 505] {
+            let mut server = Server::new_async().await;
+            let failure = server
+                .mock("GET", "/version")
+                .with_status(status)
+                .expect(1)
+                .create_async()
+                .await;
+            let success = server
+                .mock("GET", "/version")
+                .with_status(200)
+                .with_header("content-type", "application/json")
+                .with_body(r#"{"version": "1.0.0"}"#)
+                .expect(1)
+                .create_async()
+                .await;
+
+            let cert_file = create_test_cert();
+            let result = tas_get_version(
+                &server.url(),
+                "test_api_key",
+                cert_file.path().to_path_buf(),
+                &fast_retry_config(1),
+            )
+            .await;
+
+            assert_eq!(result, Ok("\"1.0.0\"".to_string()), "HTTP {status}");
+            failure.assert_async().await;
+            success.assert_async().await;
+        }
+    }
+
+    #[tokio::test]
+    async fn test_no_retry_on_other_4xx() {
+        for status in [401, 403, 404, 409, 422] {
+            let mut server = Server::new_async().await;
+            let mock = server
+                .mock("GET", "/version")
+                .with_status(status)
+                .expect(1)
+                .create_async()
+                .await;
+
+            let cert_file = create_test_cert();
+            let result = tas_get_version(
+                &server.url(),
+                "test_api_key",
+                cert_file.path().to_path_buf(),
+                &fast_retry_config(2),
+            )
+            .await;
+
+            let err = result.unwrap_err();
+            assert!(
+                err.contains(&format!("Error: Received HTTP {status}")),
+                "{err}"
+            );
+            mock.assert_async().await;
+        }
+    }
+
+    #[tokio::test]
+    async fn test_retry_exhaustion_sends_max_retries_plus_one_requests() {
+        let mut server = Server::new_async().await;
+        let mock = server
+            .mock("GET", "/version")
+            .with_status(503)
+            .expect(3)
+            .create_async()
+            .await;
+
+        let cert_file = create_test_cert();
+        let result = tas_get_version(
+            &server.url(),
+            "test_api_key",
+            cert_file.path().to_path_buf(),
+            &fast_retry_config(2),
+        )
+        .await;
+
+        assert!(result.unwrap_err().contains("Error: Received HTTP 503"));
+        mock.assert_async().await;
+    }
+
+    #[tokio::test]
+    async fn test_retry_on_dropped_connection() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+        use tokio::io::AsyncReadExt;
+
+        // This server reads what the client sends and then closes the
+        // connection without a response. hyper reports an incomplete
+        // message, which reqwest-retry retries like a network error.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let server_uri = format!("http://{}", listener.local_addr().unwrap());
+        let connections = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&connections);
+        tokio::spawn(async move {
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                counter.fetch_add(1, Ordering::SeqCst);
+                // Read all that the client sends before the loop drops the
+                // socket. If the server closes the socket first, the client
+                // can get a broken pipe, and reqwest-retry does not retry
+                // that.
+                let mut request = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match socket.read(&mut buf).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => request.extend_from_slice(&buf[..n]),
+                    }
+                }
+            }
+        });
+
+        let cert_file = create_test_cert();
+        let result = tas_get_version(
+            &server_uri,
+            "test_api_key",
+            cert_file.path().to_path_buf(),
+            &fast_retry_config(2),
+        )
+        .await;
+
+        let err = result.unwrap_err();
+        assert!(err.starts_with("Error making request:"), "{err}");
+        assert_eq!(connections.load(Ordering::SeqCst), 3);
     }
 
     #[tokio::test]
