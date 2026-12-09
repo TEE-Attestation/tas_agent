@@ -20,6 +20,8 @@ All notable changes to this project are documented here. The format follows
 - `config/config.toml.sample` (installed as `/etc/tas_agent/config.toml`),
   `docs/LUKS.md` and `tas-luks-bind` name `policy_id` as the agent's config
   field; `key_id` belongs to the TAS policy, not the agent config.
+- Log timestamps use jiff instead of the unmaintained chrono crate
+  (RUSTSEC-2026-0543). The RFC 3339 format does not change.
 
 ## [1.0.0] - 2026-12-01
 
