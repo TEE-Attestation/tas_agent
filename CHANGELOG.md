@@ -14,6 +14,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The minimum Rust version is 1.88 (`rust-version` in `Cargo.toml`), and a
+  CI job tests it.
+- The README gives Rust 1.88 as the minimum, not 1.87. `sha2` 0.11.3 needs
+  1.88.
 - Package builds (`debian/rules`, the RPM spec, `build.sh`) and CI build with
   `cargo --locked`, so a stale `Cargo.lock` fails the build instead of being
   rewritten and the shipped binary matches the committed lock file.

@@ -2,6 +2,11 @@
 name = "tas_agent"
 version = "1.0.0"
 edition = "2021"
+# The oldest Rust that builds the locked dependencies: sha2 0.11.3 needs 1.88.
+# CI tests this version. Resolver 3 makes `cargo update` choose only
+# dependency versions that support it.
+rust-version = "1.88"
+resolver = "3"
 
 [dependencies]
 reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
