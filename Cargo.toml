@@ -33,7 +33,7 @@ anyhow = "1.0.100"
 toml = "0.9.11"
 log = "0.4.29"
 # Log timestamps use only UTC and do not need the time zone features.
-jiff = { version = "0.2", default-features = false, features = ["std"] }
+jiff = { version = "1", default-features = false, features = ["std"] }
 reqwest-middleware = { version = "0.4", features = ["json"] }
 reqwest-retry = "0.7"
 retry-policies = "0.4"
