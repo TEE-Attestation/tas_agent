@@ -102,6 +102,29 @@ If using TLS, ensure that `server_uri` specifies `https`.
 | `--askpass` | systemd ask-password watcher mode (requires `askpass` feature) |
 | `--passfifo` | initramfs-tools passfifo watcher mode (requires `passfifo` feature) |
 
+### Log Output
+
+The agent writes log messages to stderr, one message on each line:
+
+```text
+<timestamp> <LEVEL> - <message>
+```
+
+The timestamp is an RFC 3339 date and time in UTC. It has a `+00:00` offset
+and a fraction of a second with 0, 3, 6 or 9 digits. For example:
+
+```text
+2026-12-09T10:18:31.338829161+00:00 DEBUG - Retry config: RetryConfig { max_retries: 3, min_backoff_secs: 1, max_backoff_secs: 30 }
+```
+
+Version 1.0.0 wrote the same format with the chrono crate. RFC 3339 allows
+only the years 0000 to 9999. The Linux clock holds only times from 1970 to
+2262, so each timestamp is a valid RFC 3339 timestamp.
+
+By default, the agent writes `ERROR`, `WARN` and `INFO` messages. With
+`--debug`, it also writes `DEBUG` messages. Other error messages, for example
+the last message before the agent stops with an error, do not have a timestamp.
+
 ## Build Instructions
 
 The RSA dependencies require Rust 1.87 or newer, including for package builds.
