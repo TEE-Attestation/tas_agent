@@ -30,6 +30,11 @@ All notable changes to this project are documented here. The format follows
   (RUSTSEC-2026-0441) and instant (RUSTSEC-2024-0384) crates. The retries do
   not change.
 
+### Security
+
+- Update `serde_json` to 1.0.157 to fix RUSTSEC-2026-0649,
+  RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
+
 ## [1.0.0] - 2026-12-01
 
 First tagged release, made together with TAS 1.0.0. Everything below is what
