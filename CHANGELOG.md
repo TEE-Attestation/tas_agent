@@ -26,6 +26,9 @@ All notable changes to this project are documented here. The format follows
   field; `key_id` belongs to the TAS policy, not the agent config.
 - Log timestamps use jiff instead of the unmaintained chrono crate
   (RUSTSEC-2026-0543). The RFC 3339 format does not change.
+- HTTP retries use reqwest-retry 0.8, without the unmaintained pin-utils
+  (RUSTSEC-2026-0441) and instant (RUSTSEC-2024-0384) crates. The retries do
+  not change.
 
 ## [1.0.0] - 2026-12-01
 
