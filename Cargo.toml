@@ -40,8 +40,7 @@ log = "0.4.29"
 # Log timestamps use only UTC and do not need the time zone features.
 jiff = { version = "1", default-features = false, features = ["std"] }
 reqwest-middleware = { version = "0.4", features = ["json"] }
-reqwest-retry = "0.7"
-retry-policies = "0.4"
+reqwest-retry = "0.8"
 nv-attestation-sdk = { git = "https://github.com/NVIDIA/attestation-sdk", tag = "2026.06.09", optional = true }
 
 [features]
