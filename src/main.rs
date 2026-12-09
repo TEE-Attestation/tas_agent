@@ -12,7 +12,6 @@
 // The application is designed to be run as a standalone executable.
 //
 
-use chrono::{DateTime, Utc};
 use log::{debug, Level, LevelFilter, Metadata, Record};
 use pretty_hex::PrettyHex;
 use std::fs::read_to_string;
@@ -63,8 +62,35 @@ use zeroize::Zeroize;
 
 struct SimpleLogger;
 
+/// Formats a log timestamp as an RFC 3339 date and time in UTC, for example
+/// `2026-12-09T09:59:11.045641315+00:00`.
+///
+/// This function replaces chrono's `DateTime<Utc>::to_rfc3339()`. The output follows RFC 3339
+/// like the chrono output. It also has the same form: a `+00:00` offset and a fraction of 0, 3,
+/// 6 or 9 digits. For practical purposes, there is no difference between the two.
+///
+/// RFC 3339 allows only the years 0000 to 9999, and the two crates handle other years
+/// differently. The agent runs on Linux, and the Linux kernel does not accept a clock time
+/// before 1970-01-01T00:00:00Z. The kernel clock also cannot go past 2262. Thus the agent
+/// cannot log these years.
 fn format_log_timestamp(timestamp: SystemTime) -> String {
-    DateTime::<Utc>::from(timestamp).to_rfc3339()
+    // A Linux clock holds times from 1970 to 2262 only. jiff supports the years -9999 to 9999,
+    // so this conversion cannot fail.
+    let timestamp =
+        jiff::Timestamp::try_from(timestamp).expect("Linux clock time is in the range of jiff");
+    // By default, jiff writes the fewest fraction digits. Use the chrono widths instead: none
+    // for whole seconds, 3 for whole milliseconds, 6 for whole microseconds and 9 for all
+    // other values.
+    let digits = match timestamp.subsec_nanosecond() {
+        0 => 0,
+        n if n % 1_000_000 == 0 => 3,
+        n if n % 1_000 == 0 => 6,
+        _ => 9,
+    };
+    // By default, jiff writes UTC as `Z`. With `Offset::UTC`, it writes `+00:00` like chrono.
+    jiff::fmt::temporal::DateTimePrinter::new()
+        .precision(Some(digits))
+        .timestamp_with_offset_to_string(&timestamp, jiff::tz::Offset::UTC)
 }
 
 impl log::Log for SimpleLogger {
