@@ -29,6 +29,8 @@ All notable changes to this project are documented here. The format follows
 - HTTP retries use reqwest-retry 0.8, without the unmaintained pin-utils
   (RUSTSEC-2026-0441) and instant (RUSTSEC-2024-0384) crates. The retries do
   not change.
+- Remove the unused `rustls-tls` feature of reqwest. HTTPS still uses
+  OpenSSL, and the binary no longer contains rustls.
 
 ### Security
 
