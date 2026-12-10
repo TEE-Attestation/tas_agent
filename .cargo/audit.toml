@@ -1,0 +1,28 @@
+# Configuration for cargo audit.
+#
+# We checked each ignored advisory below against tas_agent, and none of
+# them affect it. A comment records which function is unsafe to use and
+# why the agent does not reach it.
+#
+# Before you add an entry, check that no code calls the affected
+# functions. This includes the code in dependencies. Remove an entry when
+# Cargo.lock moves to a fixed version. Check the entries again if new
+# code starts to use one of the affected functions.
+
+[advisories]
+ignore = [
+    # tokio: AsyncFd::new and related constructors violate I/O safety.
+    # Fixed in tokio 1.53.3. Neither the agent nor its dependencies
+    # use tokio::io::unix::AsyncFd.
+    "RUSTSEC-2026-0386",
+
+    # anyhow: Error::downcast_mut is unsound after Error::context.
+    # Fixed in anyhow 1.0.103. Nothing calls downcast_mut. The
+    # reqwest-retry crate calls only downcast_ref.
+    "RUSTSEC-2026-0190",
+
+    # rustix: the getxattr and listxattr functions are unsound with a
+    # zero-length buffer. Fixed in rustix 1.1.6. The agent uses only
+    # rustix::time, and tempfile uses only fstat and renameat.
+    "RUSTSEC-2026-0486",
+]
