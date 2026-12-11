@@ -85,6 +85,7 @@ expose the TLS error.
 
 ## Limits
 
-TLS settings do not replace the agent's RSA-2048 key wrap. See the
+TLS settings do not replace the agent's RSA key wrap. Neither the default
+RSA-2048 nor the experimental RSA-4096 option is post-quantum. See the
 [server guide's limits](https://github.com/TEE-Attestation/tas/blob/main/docs/POST_QUANTUM_TLS.md#limits)
 for certificates, KMS connections, and CNSA 2.0 scope.
