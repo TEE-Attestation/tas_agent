@@ -1043,36 +1043,69 @@ MRYTnHVgon3F8Lk6ZsKGQ27CXYFMt9iIUAmkg6LmbJDqNR8NLqigo+Nfhq4rPUfP
     }
 
     #[tokio::test]
-    async fn test_json_get_secret_request_includes_report_data_binding_when_set() {
+    async fn test_rsa_4096_fetch_with_ctm_payload() {
+        use crate::crypto::{
+            compute_report_data_binding, generate_wrapping_key, unwrap_secret_with_aes_key_wrap,
+            wrap_secret_with_aes_key_wrap, WrappingKeyBits,
+        };
+        use crate::utils::SecretsPayload;
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        use rsa::{pkcs1::DecodeRsaPublicKey, sha2::Sha256, Oaep, PublicKey};
+
+        let key = generate_wrapping_key(WrappingKeyBits::RSA_4096).unwrap();
+        let wrapping_key = key.public_key_to_base64().unwrap();
+        let der = STANDARD.decode(&wrapping_key).unwrap();
+        let nonce = "ab".repeat(32);
+        // Use the binding digest in place of hardware evidence for this wire-format test.
+        let evidence = STANDARD.encode(compute_report_data_binding(nonce.as_bytes(), &der));
+        let aes_key = [0x5a; 32];
+        let secret = b"test secret";
+        let public = PublicKey::from_pkcs1_der(&der).unwrap();
+        let wrapped_key = public
+            .encrypt(&mut rand::rng(), Oaep::<Sha256>::new(), &aes_key)
+            .unwrap();
+        assert_eq!(wrapped_key.len(), 512);
+
         let mut server = Server::new_async().await;
         let mock = server
             .mock("POST", "/kb/v0/get_secret")
-            .match_body(mockito::Matcher::PartialJsonString(
-                r#"{"report-data-binding":true}"#.to_string(),
-            ))
+            .match_body(mockito::Matcher::Json(serde_json::json!({
+                "tee-type": "amd-sev-snp", "nonce": nonce, "tee-evidence": evidence,
+                "policy-id": "policy1", "wrapping-key": wrapping_key, "report-data-binding": true
+            })))
             .with_status(200)
             .with_header("content-type", "application/json")
-            .with_body(r#"{"secret_key":"ok"}"#)
+            .with_body(serde_json::json!({"secret_key": {
+                "wrapped_key": STANDARD.encode(wrapped_key),
+                "blob": STANDARD.encode(wrap_secret_with_aes_key_wrap(&aes_key, secret).unwrap()),
+                "algorithm": STANDARD.encode("AES-KWP"), "iv": "", "tag": ""
+            }}).to_string())
             .create_async()
             .await;
 
-        let cert_file = create_test_cert();
-        let _ = tas_get_secret_key(
+        let response = tas_get_secret_key(
             &server.url(),
             "key",
-            "nonce",
-            "evidence",
+            &nonce,
+            &evidence,
             "amd-sev-snp",
-            "key1",
-            "wrapping",
-            cert_file.path().to_path_buf(),
+            "policy1",
+            &wrapping_key,
+            PathBuf::new(),
             &no_retry_config(),
-            true, // report_data_binding
+            true,
             None,
         )
-        .await;
-
+        .await
+        .unwrap();
         mock.assert_async().await;
+        let payload: SecretsPayload = serde_json::from_str(&response).unwrap();
+        assert_eq!(payload.algorithm, "AES-KWP");
+        let recovered_key = key.unwrap_key(&payload.wrapped_key).unwrap();
+        assert_eq!(
+            unwrap_secret_with_aes_key_wrap(&recovered_key, &payload.blob).unwrap(),
+            secret
+        );
     }
 
     #[tokio::test]

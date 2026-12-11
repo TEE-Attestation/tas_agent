@@ -17,6 +17,9 @@ cert_path = "/etc/tas_agent/root_cert.pem"
 # Policy ID to request from the TAS REST service
 policy_id = "..."
 
+# EXPERIMENTAL: use RSA-4096 for secret wrapping (default: 2048)
+# rsa_bits = 4096
+
 # Maximum number of retry attempts for HTTP requests (default: 3)
 # max_retries = 3
 

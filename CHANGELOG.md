@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **EXPERIMENTAL: RSA-4096 secret wrapping.** Set `--rsa-bits 4096` or
+  `rsa_bits = 4096` to opt in. The agent warns on stderr when enabled.
+  RSA-2048 remains the default. Live Thales CTM compatibility has not
+  been verified; test with your appliance before deployment.
 - `RELEASING.md` (release checklist) and `scripts/check_versions.sh`, which CI
   runs to keep `Cargo.toml`, `Cargo.lock`, the Debian changelog, the RPM spec
   and this changelog in agreement.

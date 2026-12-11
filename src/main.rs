@@ -50,7 +50,7 @@ use serde::Deserialize;
 
 use crypto::{
     compute_report_data_binding, decrypt_secret_with_aes_key, generate_wrapping_key,
-    unwrap_secret_with_aes_key_wrap,
+    unwrap_secret_with_aes_key_wrap, WrappingKeyBits,
 };
 // Any component feature
 #[cfg(feature = "gpu-nvidia")]
@@ -131,6 +131,10 @@ struct Cli {
     #[arg(long, value_name = "ID", global = true)]
     policy_id: Option<String>,
 
+    /// Secret wrapping key size in bits: 2048 (default), 3072 or 4096 (EXPERIMENTAL)
+    #[arg(long, global = true, value_name = "BITS")]
+    rsa_bits: Option<WrappingKeyBits>,
+
     /// Domain policy to request from the TAS REST service (certify flow)
     #[cfg(feature = "certify")]
     #[arg(long = "domain-policy", value_name = "DOMAIN", global = true)]
@@ -190,6 +194,7 @@ struct Config {
     server_uri: Option<String>,
     api_key: Option<PathBuf>,
     policy_id: Option<String>,
+    rsa_bits: Option<WrappingKeyBits>,
     cert_path: Option<PathBuf>,
     max_retries: Option<u32>,
     retry_min_backoff_secs: Option<u64>,
@@ -207,6 +212,20 @@ struct Config {
     /// Enable initramfs-tools passfifo watcher mode
     #[cfg(feature = "passfifo")]
     passfifo: Option<bool>,
+}
+
+impl Config {
+    fn wrapping_key_bits(&self, cli_bits: Option<WrappingKeyBits>) -> WrappingKeyBits {
+        let bits = cli_bits
+            .or(self.rsa_bits)
+            .unwrap_or(WrappingKeyBits::DEFAULT);
+        if bits == WrappingKeyBits::RSA_4096 {
+            // Watchers reload the configuration on each fetch. Warn on first use only.
+            static WARNING: std::sync::Once = std::sync::Once::new();
+            WARNING.call_once(|| log::warn!("EXPERIMENTAL: RSA-4096 secret wrapping is enabled"));
+        }
+        bits
+    }
 }
 
 fn load_config(path: Option<PathBuf>) -> Result<Config> {
@@ -228,10 +247,12 @@ fn load_config(path: Option<PathBuf>) -> Result<Config> {
 
 /// Optional CLI overrides for use when calling fetch_key() from askpass mode
 /// or other non-CLI contexts.
+#[derive(Clone, Default)]
 pub struct CliOverrides {
     pub server_uri: Option<String>,
     pub api_key: Option<PathBuf>,
     pub policy_id: Option<String>,
+    pub rsa_bits: Option<WrappingKeyBits>,
     pub cert_path: Option<PathBuf>,
     pub max_retries: Option<u32>,
     pub retry_min_backoff_secs: Option<u64>,
@@ -244,22 +265,9 @@ pub struct CliOverrides {
 ///
 /// Returns the decrypted key as raw bytes. This function is used by both
 /// the normal stdout mode and the askpass watcher mode.
-pub async fn fetch_key(
-    config_path: Option<PathBuf>,
-    overrides: Option<CliOverrides>,
-) -> Result<Vec<u8>> {
+pub async fn fetch_key(config_path: Option<PathBuf>, ovr: CliOverrides) -> Result<Vec<u8>> {
     let cfg = load_config(config_path)?;
-    let ovr = overrides.unwrap_or(CliOverrides {
-        server_uri: None,
-        api_key: None,
-        policy_id: None,
-        cert_path: None,
-        max_retries: None,
-        retry_min_backoff_secs: None,
-        retry_max_backoff_secs: None,
-        #[cfg(feature = "gpu-nvidia")]
-        no_gpu: false,
-    });
+    let rsa_bits = cfg.wrapping_key_bits(ovr.rsa_bits);
 
     let server_uri = ovr
         .server_uri
@@ -308,8 +316,8 @@ pub async fn fetch_key(
 
     // Generate a wrapping key for the HSM to wrap the secret key with
     debug!("Generating wrapping key...");
-    let rsa_wrapping_key =
-        generate_wrapping_key().map_err(|e| anyhow!("failed to generate wrapping key: {}", e))?;
+    let rsa_wrapping_key = generate_wrapping_key(rsa_bits)
+        .map_err(|e| anyhow!("failed to generate wrapping key: {}", e))?;
     debug!("\nGenerated wrapping key: {}\n", rsa_wrapping_key);
 
     let wrapping_key = rsa_wrapping_key
@@ -462,6 +470,18 @@ async fn main() {
     };
     let _ = log::set_logger(&LOGGER).map(|()| log::set_max_level(level));
 
+    #[cfg(feature = "certify")]
+    if matches!(cli.command, Some(Commands::Certify(_))) && cli.rsa_bits.is_some() {
+        eprintln!("--rsa-bits is for secret wrapping and cannot be used with certify");
+        std::process::exit(1);
+    }
+
+    #[cfg(any(feature = "askpass", feature = "passfifo"))]
+    let watcher_overrides = CliOverrides {
+        rsa_bits: cli.rsa_bits,
+        ..Default::default()
+    };
+
     // In askpass mode, dispatch to the askpass watcher and exit
     #[cfg(feature = "askpass")]
     {
@@ -473,7 +493,8 @@ async fn main() {
             }
         };
         if cli.askpass || cfg.askpass.unwrap_or(false) {
-            if let Err(e) = askpass::run_askpass(cli.config).await {
+            cfg.wrapping_key_bits(cli.rsa_bits);
+            if let Err(e) = askpass::run_askpass(cli.config, watcher_overrides).await {
                 eprintln!("askpass error: {:#}", e);
             }
             // Always exit 0 — never block the TTY recovery prompt
@@ -492,7 +513,8 @@ async fn main() {
             }
         };
         if cli.passfifo || cfg.passfifo.unwrap_or(false) {
-            if let Err(e) = passfifo::run_passfifo(cli.config).await {
+            cfg.wrapping_key_bits(cli.rsa_bits);
+            if let Err(e) = passfifo::run_passfifo(cli.config, watcher_overrides).await {
                 eprintln!("passfifo error: {:#}", e);
             }
             // Always exit 0 — never block the TTY recovery prompt
@@ -519,6 +541,7 @@ async fn main() {
         server_uri: cli.server_uri,
         api_key: cli.api_key,
         policy_id: cli.policy_id,
+        rsa_bits: cli.rsa_bits,
         cert_path: cli.cert_path,
         max_retries: cli.max_retries,
         retry_min_backoff_secs: cli.retry_min_backoff_secs,
@@ -527,7 +550,7 @@ async fn main() {
         no_gpu: cli.no_gpu,
     };
 
-    match fetch_key(cli.config, Some(overrides)).await {
+    match fetch_key(cli.config, overrides).await {
         Ok(decrypted_payload) => {
             use std::io::Write;
             if let Err(e) = std::io::stdout().write_all(&decrypted_payload) {

@@ -229,7 +229,10 @@ pub fn send_reply(socket_path: &Path, key: &[u8]) -> Result<()> {
 ///
 /// The answered-set prevents redundant TAS fetches during the brief
 /// window between sending a reply and cryptsetup deleting the ask file.
-pub async fn run_askpass(config_path: Option<PathBuf>) -> Result<()> {
+pub async fn run_askpass(
+    config_path: Option<PathBuf>,
+    overrides: crate::CliOverrides,
+) -> Result<()> {
     let ask_dir = Path::new(ASK_PASSWORD_DIR);
 
     // Set up SIGTERM handler for clean shutdown
@@ -267,7 +270,7 @@ pub async fn run_askpass(config_path: Option<PathBuf>) -> Result<()> {
                     info!("Found {} cryptsetup ask-password request(s)", requests.len());
 
                     // Fetch key once for all requests (same TAS key for all volumes)
-                    match crate::fetch_key(config_path.clone(), None).await {
+                    match crate::fetch_key(config_path.clone(), overrides.clone()).await {
                         Ok(mut key) => {
                             for req in &requests {
                                 info!("Replying to ask request: id={}", req.id);
