@@ -52,3 +52,7 @@ certify = ["dep:x509-cert", "dep:uuid", "dep:hostname"]
 [dev-dependencies]
 mockito = "1.7"
 tempfile = "3.6"
+
+[[test]]
+name = "rsa_bits"
+path = "tests/crypto/rsa_bits.rs"

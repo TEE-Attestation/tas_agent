@@ -133,7 +133,9 @@ ML-DSA-87. A CA can sign with SLH-DSA, but the server key cannot use it.
 
 ## Limits
 
-TLS settings and certificates do not replace the agent's RSA-2048 key wrap.
+TLS settings and certificates do not replace the agent's RSA key wrap.
+Neither the default RSA-2048 nor the experimental RSA-4096 option is
+post-quantum.
 The agent sends no client certificate. See the
 [server guide's limits](https://github.com/TEE-Attestation/tas/blob/main/docs/POST_QUANTUM_TLS.md#limits)
 for KMS connections and CNSA 2.0 scope.

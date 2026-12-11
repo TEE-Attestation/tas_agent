@@ -241,7 +241,10 @@ fn write_console(msg: &str) {
 ///   - SIGTERM signal
 ///   - Idle timeout: after answering at least one request, if no askpass
 ///     processes remain for IDLE_EXIT_SECS, exits gracefully.
-pub async fn run_passfifo(config_path: Option<PathBuf>) -> Result<()> {
+pub async fn run_passfifo(
+    config_path: Option<PathBuf>,
+    overrides: crate::CliOverrides,
+) -> Result<()> {
     // Set up SIGTERM handler for clean shutdown
     let mut sigterm =
         signal(SignalKind::terminate()).context("failed to register SIGTERM handler")?;
@@ -280,7 +283,7 @@ pub async fn run_passfifo(config_path: Option<PathBuf>) -> Result<()> {
                     write_console(&found_msg);
 
                     // Fetch key once for all requests (same TAS key for all volumes)
-                    match crate::fetch_key(config_path.clone(), None).await {
+                    match crate::fetch_key(config_path.clone(), overrides.clone()).await {
                         Ok(key) => {
                             for req in &requests {
                                 write_console(&format!("Writing passphrase for device {}", req.device));
