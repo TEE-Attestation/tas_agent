@@ -13,6 +13,10 @@ Supported unlock methods:
 
 ## Quick Start
 
+To test experimental RSA-4096 wrapping at boot, set `rsa_bits = 4096`
+in the agent configuration and rebuild the boot image. Check that the
+guest can generate the larger key and unlock within the configured timeout.
+
 ```bash
 # 1. Install the packages (see per-distro sections below)
 # 2. Configure the TAS server
@@ -344,7 +348,7 @@ init system's unlock protocol:
    **LUKS slot 1** (label `tas-agent`), analogous to `clevis luks bind`.
    The original passphrase remains in slot 0 as a manual fallback.
 
-2. **Key fetch** — The agent generates a temporary RSA-2048 wrapping key,
+2. **Key fetch** — The agent generates a temporary RSA wrapping key (2048 bits by default),
    obtains a nonce from TAS (`GET /kb/v0/get_nonce`), gathers a TEE
    attestation report (SEV-SNP or TDX) via `configfs-tsm`, and binds the
    nonce and public key via `SHA-512(nonce || pubkey_der)`. It then

@@ -95,21 +95,37 @@ impl RsaKey {
     }
 }
 
-fn generate_key_pair(key_bits: usize) -> Result<(PublicKey, PrivateKey), Box<dyn Error>> {
-    let mut rng = rand::rng();
-    // Return error is key bits is not 2048 or 3072 or 4096
-    if key_bits != 2048 && key_bits != 3072 && key_bits != 4096 {
-        return Err("Key bits must be 2048, 3072 or 4096".into());
-    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(try_from = "usize")]
+pub struct WrappingKeyBits(usize);
 
-    let bits = key_bits;
-    let private_key = PrivateKey::new(&mut rng, bits)?;
-    let public_key = PublicKey::from(&private_key);
-    Ok((public_key, private_key))
+impl WrappingKeyBits {
+    pub const DEFAULT: Self = Self(2048);
+    pub const RSA_4096: Self = Self(4096);
 }
 
-pub fn generate_wrapping_key() -> Result<RsaKey, Box<dyn Error>> {
-    let (public_key, private_key) = generate_key_pair(2048)?;
+impl TryFrom<usize> for WrappingKeyBits {
+    type Error = &'static str;
+
+    fn try_from(bits: usize) -> Result<Self, Self::Error> {
+        match bits {
+            2048 | 3072 | 4096 => Ok(Self(bits)),
+            _ => Err("RSA wrapping key size must be 2048, 3072 or 4096 bits"),
+        }
+    }
+}
+
+impl std::str::FromStr for WrappingKeyBits {
+    type Err = Box<dyn Error + Send + Sync>;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Ok(Self::try_from(value.parse::<usize>()?)?)
+    }
+}
+
+pub fn generate_wrapping_key(bits: WrappingKeyBits) -> Result<RsaKey, Box<dyn Error>> {
+    let private_key = PrivateKey::new(&mut rand::rng(), bits.0)?;
+    let public_key = PublicKey::from(&private_key);
     Ok(RsaKey {
         public_key,
         private_key,
@@ -271,7 +287,7 @@ mod tests {
 
     #[test]
     fn test_rsa_decryption() {
-        let rsa_key = generate_wrapping_key().unwrap();
+        let rsa_key = generate_wrapping_key(WrappingKeyBits::DEFAULT).unwrap();
         let message = b"Hello, world!";
         let encrypted_message = rsa_key.encrypt(message).unwrap();
         let decrypted_message = rsa_key.decrypt(&encrypted_message).unwrap();
@@ -281,7 +297,7 @@ mod tests {
     #[test]
     fn test_compute_report_data_binding_length() {
         let nonce = b"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        let rsa_key = generate_wrapping_key().unwrap();
+        let rsa_key = generate_wrapping_key(WrappingKeyBits::DEFAULT).unwrap();
         let pubkey_der = rsa_key.public_key_to_der().unwrap();
         let binding = compute_report_data_binding(nonce, &pubkey_der);
         assert_eq!(
@@ -294,7 +310,7 @@ mod tests {
     #[test]
     fn test_compute_report_data_binding_deterministic() {
         let nonce = b"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        let rsa_key = generate_wrapping_key().unwrap();
+        let rsa_key = generate_wrapping_key(WrappingKeyBits::DEFAULT).unwrap();
         let pubkey_der = rsa_key.public_key_to_der().unwrap();
         let binding1 = compute_report_data_binding(nonce, &pubkey_der);
         let binding2 = compute_report_data_binding(nonce, &pubkey_der);
@@ -307,8 +323,8 @@ mod tests {
     #[test]
     fn test_compute_report_data_binding_different_keys() {
         let nonce = b"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        let key1 = generate_wrapping_key().unwrap();
-        let key2 = generate_wrapping_key().unwrap();
+        let key1 = generate_wrapping_key(WrappingKeyBits::DEFAULT).unwrap();
+        let key2 = generate_wrapping_key(WrappingKeyBits::DEFAULT).unwrap();
         let der1 = key1.public_key_to_der().unwrap();
         let der2 = key2.public_key_to_der().unwrap();
         let binding1 = compute_report_data_binding(nonce, &der1);
@@ -335,7 +351,7 @@ mod tests {
 
     #[test]
     fn test_public_key_to_der_returns_valid_der() {
-        let rsa_key = generate_wrapping_key().unwrap();
+        let rsa_key = generate_wrapping_key(WrappingKeyBits::DEFAULT).unwrap();
         let der = rsa_key.public_key_to_der().unwrap();
         // DER-encoded RSA public keys start with 0x30 (SEQUENCE tag)
         assert_eq!(der[0], 0x30, "DER encoding must start with SEQUENCE tag");
@@ -345,7 +361,7 @@ mod tests {
 
     #[test]
     fn test_public_key_to_base64_valid() {
-        let rsa_key = generate_wrapping_key().unwrap();
+        let rsa_key = generate_wrapping_key(WrappingKeyBits::DEFAULT).unwrap();
         let b64 = rsa_key.public_key_to_base64().unwrap();
         // Must be valid base64 that decodes to the same DER
         let decoded = base64::engine::general_purpose::STANDARD
@@ -359,27 +375,22 @@ mod tests {
 
     #[test]
     fn test_unwrap_key_roundtrip() {
-        let rsa_key = generate_wrapping_key().unwrap();
-        let aes_key = b"0123456789abcdef0123456789abcdef"; // 32-byte AES key
-        let encrypted = rsa_key.encrypt(aes_key).unwrap();
-        let unwrapped = rsa_key.unwrap_key(&encrypted).unwrap();
-        assert_eq!(unwrapped, aes_key.to_vec());
-    }
+        use rsa::{pkcs1::DecodeRsaPublicKey, traits::PublicKeyParts};
 
-    // --- generate_key_pair with different sizes ---
-
-    #[test]
-    fn test_generate_key_pair_invalid_size() {
-        let result = generate_key_pair(1024);
-        assert!(result.is_err());
-        let err = result.unwrap_err().to_string();
-        assert!(err.contains("2048") || err.contains("3072") || err.contains("4096"));
-    }
-
-    #[test]
-    fn test_generate_key_pair_2048() {
-        let result = generate_key_pair(2048);
-        assert!(result.is_ok());
+        let aes_key = [0x5a; 32];
+        for bits in [2048, 3072, 4096] {
+            let key = generate_wrapping_key(WrappingKeyBits::try_from(bits).unwrap()).unwrap();
+            let der = base64::engine::general_purpose::STANDARD
+                .decode(key.public_key_to_base64().unwrap())
+                .unwrap();
+            let public = PublicKey::from_pkcs1_der(&der).unwrap();
+            assert_eq!(public.n().bit_width() as usize, bits);
+            let wrapped = public
+                .encrypt(&mut rand::rng(), Oaep::<Sha256>::new(), &aes_key)
+                .unwrap();
+            assert_eq!(wrapped.len(), bits / 8);
+            assert_eq!(key.unwrap_key(&wrapped).unwrap(), aes_key);
+        }
     }
 
     // --- AES validation tests ---
@@ -428,7 +439,7 @@ mod tests {
 
     #[test]
     fn test_binding_different_nonces_produce_different_hashes() {
-        let rsa_key = generate_wrapping_key().unwrap();
+        let rsa_key = generate_wrapping_key(WrappingKeyBits::DEFAULT).unwrap();
         let pubkey_der = rsa_key.public_key_to_der().unwrap();
         let nonce1 = b"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         let nonce2 = b"fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
@@ -439,7 +450,7 @@ mod tests {
 
     #[test]
     fn test_binding_empty_nonce() {
-        let rsa_key = generate_wrapping_key().unwrap();
+        let rsa_key = generate_wrapping_key(WrappingKeyBits::DEFAULT).unwrap();
         let pubkey_der = rsa_key.public_key_to_der().unwrap();
         let binding = compute_report_data_binding(b"", &pubkey_der);
         assert_eq!(binding.len(), 64);

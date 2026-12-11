@@ -68,6 +68,9 @@ cert_path = "/etc/tas_agent/root_cert.pem"
 # Policy ID to request from the TAS REST service
 policy_id = "..."
 
+# EXPERIMENTAL: use RSA-4096 for secret wrapping (default: 2048)
+# rsa_bits = 4096
+
 # Maximum number of retry attempts for HTTP requests (default: 3)
 # max_retries = 3
 
@@ -97,6 +100,7 @@ first, then check [agent requirements](docs/POST_QUANTUM_TLS.md).
 | `--server-uri <URI>` | The URI of the TAS REST service |
 | `--api-key <FILE>` | Path to the API key for the TAS REST service |
 | `--policy-id <ID>` | Policy ID to request from the TAS REST service |
+| `--rsa-bits <BITS>` | Secret wrapping key size: 2048 (default), 3072 or 4096 (EXPERIMENTAL). |
 | `--cert-path <FILE>` | Path to the CA root certificate signing the TAS REST service cert (HTTPS only) |
 | `--max-retries <N>` | Maximum number of retry attempts for HTTP requests (default: 3) |
 | `--retry-min-backoff-secs <SECS>` | Minimum backoff time in seconds between retries (default: 1) |
@@ -105,6 +109,12 @@ first, then check [agent requirements](docs/POST_QUANTUM_TLS.md).
 | `--no-gpu` | Disable NVIDIA GPU attestation (enabled by default in a `gpu-nvidia` build; requires the `gpu-nvidia` feature) |
 | `--askpass` | systemd ask-password watcher mode (requires `askpass` feature) |
 | `--passfifo` | initramfs-tools passfifo watcher mode (requires `passfifo` feature) |
+
+`tas_agent fetch --rsa-bits 4096` enables experimental RSA-4096 wrapping.
+The agent warns on stderr without `--debug`, once per process, including
+in automatic unlock modes. This option does not change TLS, certificate
+keys, or the TAS API. Larger keys can take longer to generate. Test with
+your TAS server and key manager before relying on it for boot.
 
 ### Log Output
 
