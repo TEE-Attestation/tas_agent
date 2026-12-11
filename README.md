@@ -84,6 +84,10 @@ policy_id = "..."
 
 If using TLS, ensure that `server_uri` specifies `https`.
 
+For post-quantum TLS, configure
+[the server](https://github.com/TEE-Attestation/tas/blob/main/docs/POST_QUANTUM_TLS.md)
+first, then check [agent requirements](docs/POST_QUANTUM_TLS.md).
+
 ### Command-Line Options
 
 | Option | Description |
