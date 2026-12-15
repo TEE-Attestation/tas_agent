@@ -83,8 +83,57 @@ It then offers the agent's groups and TLS versions.
 If the agent logs `error sending request for url`, use `s_client` to
 expose the TLS error.
 
+## Post-Quantum Certificates (Optional)
+
+**The TAS server must support ML-DSA certificates.** It must present an
+ML-DSA certificate chain over TLS 1.3. Its TLS library must support ML-DSA,
+for example OpenSSL 3.5 or newer. The agent only checks the chain, so a
+classical server still works.
+
+1. Create a test chain. In production, ask your CA for an ML-DSA certificate.
+
+   ```bash
+   openssl genpkey -algorithm ML-DSA-87 -out ca.key
+   openssl req -x509 -new -key ca.key -subj "/CN=TAS Test CA" \
+     -days 365 -out root_cert.pem
+   openssl genpkey -algorithm ML-DSA-87 -out server.key
+   openssl req -new -key server.key -subj "/CN=tas.example.com" \
+     -addext "subjectAltName=DNS:tas.example.com" -out server.csr
+   openssl x509 -req -in server.csr -CA root_cert.pem -CAkey ca.key \
+     -CAcreateserial -days 90 -copy_extensions copy -out server.pem
+   ```
+
+   Configure the server to present `server.pem` with `server.key`.
+
+2. Trust the CA on the agent. The command appends, so the file keeps its
+   other root CAs:
+
+   ```bash
+   sudo tee -a /etc/tas_agent/root_cert.pem < root_cert.pem >/dev/null
+   ```
+
+   The initrd copies this file. Rebuild it afterward: `update-initramfs -u`
+   or `dracut --force`.
+
+3. Check the connection from the agent host:
+
+   ```bash
+   openssl s_client -connect tas.example.com:5000 \
+     -CAfile /etc/tas_agent/root_cert.pem -verify_hostname tas.example.com \
+     -verify_return_error -brief </dev/null
+   ```
+
+   Expect `Signature type: mldsa87` and `Verification: OK`. A handshake
+   failure means the agent's OpenSSL is older than 3.5 or its settings
+   exclude ML-DSA.
+
+ML-DSA is the only post-quantum signature that OpenSSL 3.5 offers for TLS.
+The server key can be ML-DSA-44, ML-DSA-65, or ML-DSA-87. CNSA 2.0 uses only
+ML-DSA-87. A CA can sign with SLH-DSA, but the server key cannot use it.
+
 ## Limits
 
-TLS settings do not replace the agent's RSA-2048 key wrap. See the
+TLS settings and certificates do not replace the agent's RSA-2048 key wrap.
+The agent sends no client certificate. See the
 [server guide's limits](https://github.com/TEE-Attestation/tas/blob/main/docs/POST_QUANTUM_TLS.md#limits)
-for certificates, KMS connections, and CNSA 2.0 scope.
+for KMS connections and CNSA 2.0 scope.
