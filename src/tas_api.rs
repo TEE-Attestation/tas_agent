@@ -38,22 +38,9 @@ impl Default for RetryConfig {
     }
 }
 
-/// Helper function to create a `reqwest_middleware::ClientWithMiddleware` with optional root
-/// certificates and retry middleware configured with exponential backoff and jitter.
-///
-/// When `server_uri` uses `https://`, the cert bundle at `cert_path` is loaded and added
-/// as trusted root certificates. For plain `http://` URIs the cert file is skipped,
-/// which avoids failures in initrd environments that lack a CA bundle.
-pub(crate) fn create_client(
-    server_uri: &str,
-    cert_path: PathBuf,
-    retry_config: &RetryConfig,
-) -> Result<ClientWithMiddleware, String> {
-    let mut builder = Client::builder()
-        .timeout(Duration::from_secs(60))
-        .connect_timeout(Duration::from_secs(15));
-
-    // Only load certificates for HTTPS connections
+// An initrd can omit the CA bundle for plain HTTP.
+fn client_builder(server_uri: &str, cert_path: PathBuf) -> Result<reqwest::ClientBuilder, String> {
+    let mut builder = Client::builder();
     if server_uri.starts_with("https://") {
         let cert_data = fs::read(&cert_path)
             .map_err(|err| format!("Error reading certificate file {:?}: {}", cert_path, err))?;
@@ -63,8 +50,30 @@ pub(crate) fn create_client(
             builder = builder.add_root_certificate(cert);
         }
     }
+    Ok(builder)
+}
 
-    let client = builder
+pub(crate) fn create_health_check_client(
+    server_uri: &str,
+    cert_path: PathBuf,
+) -> Result<Client, String> {
+    // The health check sets one deadline for all stages, not a new one for HTTP.
+    client_builder(server_uri, cert_path)?
+        .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
+        .build()
+        .map_err(|err| format!("Error creating HTTP client: {}", err))
+}
+
+/// Build the TAS client with exponential backoff and jitter for retries.
+pub(crate) fn create_client(
+    server_uri: &str,
+    cert_path: PathBuf,
+    retry_config: &RetryConfig,
+) -> Result<ClientWithMiddleware, String> {
+    let client = client_builder(server_uri, cert_path)?
+        .timeout(Duration::from_secs(60))
+        .connect_timeout(Duration::from_secs(15))
         .build()
         .map_err(|err| format!("Error creating HTTP client: {}", err))?;
 

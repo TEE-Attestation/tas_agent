@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `--health-check` tests TAS connectivity and API authentication without
+  attestation or secret retrieval. It needs no policy ID.
+- `--health-timeout-secs` or `health_timeout_secs` sets the time limit for
+  the entire health check (default: 20 seconds).
 - Experimental RSA-4096 secret wrapping (`--rsa-bits 4096` or
   `rsa_bits = 4096`), with a warning on stderr when enabled. RSA-2048 remains
   the default. Live Thales CTM compatibility has not been verified; test
@@ -20,6 +24,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The health check skips DNS resolution for IPv4 and IPv6 server addresses.
+- The health check honors proxy settings from the environment.
+- The health check skips direct DNS and TCP checks if you configure a proxy
+  variable for the URI scheme.
+- The health check does not claim that TAS sent an HTTP error.
+- The health check prints one failure summary.
+- It confirms API authentication only after it reads a valid TAS version
+  response.
+- HTTPS connection failures include the available error details.
 - The minimum Rust version is 1.88 (`rust-version` in `Cargo.toml`), and a
   CI job tests it.
 - The README gives Rust 1.88 as the minimum, not 1.87. `sha2` 0.11.3 needs

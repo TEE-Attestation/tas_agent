@@ -2,8 +2,9 @@
 # Copy to /etc/tas_agent/config.toml and edit.
 # See docs/LUKS.md for full documentation.
 #
-# Required fields: server_uri, api_key, policy_id
+# Required fields for secret retrieval: server_uri, api_key, policy_id
 # Optional fields: cert_path (only for HTTPS), retry settings, mode flags
+# The health check does not need policy_id.
 
 # The URI of the TAS REST service
 server_uri = "http://X.X.X.X:5000"
@@ -19,6 +20,9 @@ policy_id = "..."
 
 # EXPERIMENTAL: use RSA-4096 for secret wrapping (default: 2048)
 # rsa_bits = 4096
+
+# Time limit in seconds for the entire health check (minimum: 1, default: 20)
+# health_timeout_secs = 20
 
 # Maximum number of retry attempts for HTTP requests (default: 3)
 # max_retries = 3
