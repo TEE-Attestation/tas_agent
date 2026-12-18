@@ -71,6 +71,9 @@ policy_id = "..."
 # EXPERIMENTAL: use RSA-4096 for secret wrapping (default: 2048)
 # rsa_bits = 4096
 
+# Time limit in seconds for the entire health check (minimum: 1, default: 20)
+# health_timeout_secs = 20
+
 # Maximum number of retry attempts for HTTP requests (default: 3)
 # max_retries = 3
 
@@ -109,12 +112,73 @@ first, then check [agent requirements](docs/POST_QUANTUM_TLS.md).
 | `--no-gpu` | Disable NVIDIA GPU attestation (enabled by default in a `gpu-nvidia` build; requires the `gpu-nvidia` feature) |
 | `--askpass` | systemd ask-password watcher mode (requires `askpass` feature) |
 | `--passfifo` | initramfs-tools passfifo watcher mode (requires `passfifo` feature) |
+| `--health-check` | Test TAS connectivity and API authentication |
+| `--health-timeout-secs <SECS>` | Time limit for `--health-check` in seconds (minimum: 1, default: 20) |
 
 `tas_agent fetch --rsa-bits 4096` enables experimental RSA-4096 wrapping.
 The agent warns on stderr without `--debug`, once per process, including
 in automatic unlock modes. This option does not change TLS, certificate
 keys, or the TAS API. Larger keys can take longer to generate. Test with
 your TAS server and key manager before relying on it for boot.
+
+### TAS Health Check
+
+To test the connection to TAS when you provision a CVM or boot from an
+initrd, run:
+
+```bash
+tas_agent --health-check -c /etc/tas_agent/config.toml
+```
+
+The agent checks DNS resolution and TCP connectivity, then calls
+`GET /version` with the configured API key and reports the server version.
+It does not attest the CVM or fetch secrets. You do not need `policy_id` or
+TEE hardware. If the server URI uses an IP address, the agent skips DNS
+resolution.
+
+The health check supports HTTP and HTTPS and uses the same proxy settings as
+the normal agent. Reqwest honors `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, and
+`NO_PROXY`. It also honors lowercase forms. If you configure a proxy variable
+for the URI scheme, the health check skips direct DNS and TCP checks. The HTTP
+request then verifies connectivity through the configured route.
+
+For `https://`, the agent checks the server certificate against the configured
+CA bundle. For `http://`, the agent skips TLS and warns that it sends the API
+key in plain text. The health check does not follow HTTP redirects.
+
+All stages share one time limit, from DNS resolution through the last byte
+of the response. The agent does not retry the health check. To override
+`health_timeout_secs` for one check, use:
+
+```bash
+tas_agent --health-check --health-timeout-secs 15
+```
+
+If the time limit expires, the report identifies the stage that timed out.
+The command exits with status `0` if all required checks pass or `1` if a
+check fails. A failed report ends with `Health check failed`; the command does
+not print a second generic error to stderr.
+
+The report marks an unsuccessful stage as `[FAIL]` and stages it cannot check
+as `[SKIP]`. HTTP 401 or 403 marks API authentication as failed. Other
+non-success HTTP statuses skip that check. A successful status alone does not
+confirm authentication. The `/version` endpoint must return a valid version
+value with at least one character before the agent reports
+`[PASS] API Authentication`. If the version response is invalid or incomplete,
+authentication is `[SKIP]` and the API response is `[FAIL]`.
+
+For example, an unavailable API can produce:
+
+```text
+[FAIL] HTTP Request: received non-success HTTP 503 Service Unavailable
+[SKIP] API Authentication: authentication could not be verified because the request failed
+Health check failed
+```
+
+Setup errors, such as a missing server URI or unreadable API key file, appear
+on stderr with a `health check error:` prefix. HTTPS connection failures
+include error details when available. These details can identify a certificate
+or hostname mismatch, or a proxy tunnel failure.
 
 ### Log Output
 

@@ -15,8 +15,9 @@
 use log::{debug, Level, LevelFilter, Metadata, Record};
 use pretty_hex::PrettyHex;
 use std::fs::read_to_string;
+use std::num::NonZeroU64;
 use std::path::PathBuf;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 /// Embeds a test vector from `tests/fixtures/` at compile time, so tests
 /// do not depend on the working directory.
@@ -39,6 +40,7 @@ mod crypto;
 mod certify;
 #[cfg(feature = "gpu-nvidia")]
 mod components;
+mod health_check;
 #[cfg(feature = "passfifo")]
 mod passfifo;
 mod tas_api;
@@ -114,6 +116,14 @@ struct Cli {
     /// Display debugging messages
     #[arg(short, long, global = true)]
     debug: bool,
+
+    /// Test TAS connectivity and API authentication
+    #[arg(long, global = true)]
+    health_check: bool,
+
+    /// Time limit in seconds for the entire health check (minimum: 1, default: 20)
+    #[arg(long, value_name = "SECS", global = true, requires = "health_check")]
+    health_timeout_secs: Option<NonZeroU64>,
 
     /// Path to the config file (default: '/etc/tas_agent/config.toml')
     #[arg(short, long, value_name = "FILE", global = true)]
@@ -196,6 +206,7 @@ struct Config {
     policy_id: Option<String>,
     rsa_bits: Option<WrappingKeyBits>,
     cert_path: Option<PathBuf>,
+    health_timeout_secs: Option<NonZeroU64>,
     max_retries: Option<u32>,
     retry_min_backoff_secs: Option<u64>,
     retry_max_backoff_secs: Option<u64>,
@@ -476,6 +487,18 @@ async fn main() {
         std::process::exit(1);
     }
 
+    if cli.health_check {
+        match run_health_check(&cli).await {
+            Ok(true) => {}
+            Ok(false) => std::process::exit(1),
+            Err(e) => {
+                eprintln!("health check error: {:#}", e);
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+
     #[cfg(any(feature = "askpass", feature = "passfifo"))]
     let watcher_overrides = CliOverrides {
         rsa_bits: cli.rsa_bits,
@@ -565,10 +588,47 @@ async fn main() {
     }
 }
 
+async fn run_health_check(cli: &Cli) -> Result<bool> {
+    let cfg = load_config(cli.config.clone())?;
+    let timeout = cli
+        .health_timeout_secs
+        .or(cfg.health_timeout_secs)
+        .map_or(health_check::DEFAULT_TIMEOUT, |secs| {
+            Duration::from_secs(secs.get())
+        });
+    let server_uri = cli
+        .server_uri
+        .clone()
+        .or(cfg.server_uri)
+        .ok_or_else(|| anyhow!("server URI is required"))?;
+    let api_key_path = cli
+        .api_key
+        .clone()
+        .or(cfg.api_key)
+        .unwrap_or_else(|| PathBuf::from("/etc/tas_agent/api-key"));
+    let cert_path = cli
+        .cert_path
+        .clone()
+        .or(cfg.cert_path)
+        .unwrap_or_else(|| PathBuf::from("/etc/tas_agent/root_cert.pem"));
+    let api_key = read_to_string(&api_key_path)
+        .with_context(|| format!("unable to read API key from {:?}", api_key_path))?
+        .trim()
+        .to_string();
+    if api_key.is_empty() {
+        return Err(anyhow!("API key file {:?} is empty", api_key_path));
+    }
+
+    println!("Checking TAS connectivity ...");
+    let report = health_check::check(&server_uri, &api_key, cert_path, timeout).await?;
+    report.print();
+    Ok(report.is_healthy())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{Duration, UNIX_EPOCH};
+    use std::time::UNIX_EPOCH;
 
     // The expected strings come from chrono's `to_rfc3339()`. They pin the log format: a
     // `+00:00` offset and a fraction of 0, 3, 6 or 9 digits. If a different crate replaces
